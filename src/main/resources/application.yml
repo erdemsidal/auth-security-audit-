@@ -1,11 +1,11 @@
 # ═══════════════════════════════════════════════════════════
-# SaaS Boilerplate — Ortak Konfigürasyon
+# Auth Security Audit — Ortak Konfigürasyon
 # Profil-spesifik ayarlar application-{dev|prod}.yml'de
 # ═══════════════════════════════════════════════════════════
 
 spring:
   application:
-    name: saas-boilerplate
+    name: auth-security-audit
 
   # ── Java 21 Virtual Threads ──────────────────────────────
   threads:
@@ -14,7 +14,7 @@ spring:
 
   # ── PostgreSQL + JPA ─────────────────────────────────────
   datasource:
-    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:saas_db}
+    url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:authsecurity_db}
     username: ${DB_USERNAME:postgres}
     password: ${DB_PASSWORD:postgres}
     hikari:

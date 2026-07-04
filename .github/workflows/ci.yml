@@ -25,7 +25,7 @@ jobs:
         ports:
           - 5432:5432
         env:
-          POSTGRES_DB: saas_test_db
+          POSTGRES_DB: authsecurity_test_db
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
         options: >-
@@ -60,7 +60,7 @@ jobs:
         env:
           DB_HOST: localhost
           DB_PORT: 5432
-          DB_NAME: saas_test_db
+          DB_NAME: authsecurity_test_db
           DB_USERNAME: postgres
           DB_PASSWORD: postgres
           REDIS_HOST: localhost

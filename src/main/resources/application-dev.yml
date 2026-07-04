@@ -17,7 +17,7 @@ spring:
 logging:
   level:
     root: INFO
-    com.boilerplate.saas: DEBUG
+    com.authsecurity.audit: DEBUG
     org.springframework.security: DEBUG
     org.hibernate.SQL: DEBUG
     org.hibernate.type.descriptor.sql.BasicBinder: TRACE

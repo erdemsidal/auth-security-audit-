@@ -11,11 +11,11 @@
         <relativePath/>
     </parent>
 
-    <groupId>com.boilerplate</groupId>
-    <artifactId>saas-boilerplate</artifactId>
+    <groupId>com.authsecurity</groupId>
+    <artifactId>auth-security-audit</artifactId>
     <version>0.0.1-SNAPSHOT</version>
-    <name>SaaS Boilerplate</name>
-    <description>Production-grade Spring Boot 3 + Java 21 SaaS starter project</description>
+    <name>Auth Security Audit</name>
+    <description>JWT authentication service with a self-conducted OWASP security audit</description>
 
     <properties>
         <java.version>21</java.version>
