@@ -12,16 +12,16 @@ olduğunu biliyorum" diyor — junior seviyede nadir görülen bir fark.
 
 ## 10 Günlük Plan
 
-- [ ] **Gün 1-3 — Kurulum:** JWT + refresh token akışı, BCrypt şifreleme,
+- [x] **Gün 1-3 — Kurulum:** JWT + refresh token akışı, BCrypt şifreleme,
       PostgreSQL, Docker Compose ile lokal geliştirme ortamı
-- [ ] **Gün 4-5 — Bilinçli zafiyetler:** `vulnerable` branch'inde gerçek
-      dünyada sık görülen hatalar bırakılıyor (aşağıdaki tablo)
-- [ ] **Gün 6-7 — Saldırı:** OWASP ZAP ile kendi API'ye tarama, bulguları
-      raporlama
-- [ ] **Gün 8-9 — Onarım:** `main` branch'inde her açık OWASP Top 10
-      prensiplerine göre kapatılıyor
-- [ ] **Gün 10 — Belgeleme:** Bu README'deki tablo doldurulup ZAP rapor
-      ekran görüntüleri eklenecek
+- [x] **Gün 4-5 — Bilinçli zafiyetler:** `vulnerable` branch'inde gerçek
+      dünyada sık görülen hatalar bırakıldı (aşağıdaki tablo)
+- [x] **Gün 6-7 — Saldırı:** OWASP ZAP ile `vulnerable` branch'e tarama;
+      SQL Injection doğrulandı (`docs/zap-reports/`)
+- [x] **Gün 8-9 — Onarım:** `main` branch'inde her açık OWASP Top 10
+      prensiplerine göre kapatıldı, canlı doğrulandı
+- [x] **Gün 10 — Belgeleme:** Before/After tablosu + ZAP karşılaştırması
+      aşağıda
 
 ## Before / After Güvenlik Denetimi
 
@@ -34,8 +34,25 @@ olduğunu biliyorum" diyor — junior seviyede nadir görülen bir fark.
 | 5 | Güvenlik header'ları eksik (CSP, HSTS, X-Frame-Options yok) | A05:2021 – Security Misconfiguration | Spring Security header filtresi ile eklendi |
 | 6 | Şifreler düz metin loglanıyor | A09:2021 – Security Logging Failures | Audit log yalnızca event tipi + IP kaydediyor, hassas veri yok |
 
-*(Bu tablo proje ilerledikçe gerçek bulgularla güncellenecek — ZAP rapor
-ekran görüntüleri `/docs/zap-reports/` klasörüne eklenecek.)*
+## OWASP ZAP Before / After Sonuçları
+
+Aynı OWASP ZAP API (OpenAPI) aktif taraması iki branch'e de çalıştırıldı.
+Raporlar `docs/zap-reports/` altında (before → `vulnerable` branch, after → `main`).
+
+| Bulgu | Before (`vulnerable`) | After (`main`) |
+|---|---|---|
+| **SQL Injection** [40018] — `/api/auth/login` | ⚠️ Doğrulandı | ✅ Yok (parametrize JPA) |
+| **Cross-Origin-Resource-Policy header eksik** [90004] | ⚠️ Var | ✅ Yok (header eklendi) |
+| High / Medium risk uyarısı | var | **0 / 0** |
+| Server Error (500) | 2× (biri SQLi) | 1× (yalnızca `/v3/api-docs/` — springdoc tuhaflığı, güvenlik dışı) |
+| 4xx yanıtlar | — | 401 / 429 / 423 = savunma katmanları çalışıyor |
+
+**Doğrulama (main, canlı):** güvenlik header'ları yanıtta mevcut; login'e 6. istekte
+`429 Too Many Requests`; 5 başarısız denemeden sonra hesap `423 Locked` (doğru şifreyle bile).
+
+> Not: `main` bazı zafiyetleri (#1 SQLi, #3 zayıf secret, #6 şifre loglama) hiç almadı —
+> bunlar yalnızca `vulnerable` branch'e enjekte edildi. `main`'in "after" hâli bu üçü için
+> baştan güvenlidir; kanıt iki branch arasındaki diff'tir.
 
 ## Teknoloji
 

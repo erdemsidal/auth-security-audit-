@@ -78,10 +78,12 @@ Kutucuk işaretli (`[x]`) maddeler kod tabanında **doğrulanmış** olarak mevc
 
 ## Faz 4 — Test & Belgeleme  (README: Gün 10)
 
-- [ ] Rate limit / hesap kilitleme / token rotation / header testleri — `src/test/java`
-- [ ] README "Before/After" tablosunu gerçek ZAP bulgularıyla doldur
-- [ ] `docs/zap-reports/` ekran görüntülerini README'ye linkle
-- [ ] README 10 günlük plan kutucuklarını işaretle
+- [x] **After ZAP taraması** — `main`'e OWASP ZAP API active scan; High/Medium **0**, SQLi & CORP uyarısı kayboldu (`docs/zap-reports/zap-report-after.*`)
+- [x] **Canlı doğrulama** — header'lar mevcut, login 6. istekte `429`, 5 başarısız → `423 Locked`
+- [x] README "Before/After" tablosunu gerçek ZAP bulgularıyla doldur
+- [x] README 10 günlük plan kutucuklarını işaretle
+- [ ] (opsiyonel) Rate limit / kilitleme / rotation / header birim testleri — `src/test/java`
+- [ ] (opsiyonel) ZAP HTML rapor ekran görüntülerini README'ye linkle
 
 ---
 
