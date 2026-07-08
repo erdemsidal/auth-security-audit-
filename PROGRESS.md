@@ -60,19 +60,19 @@ Kutucuk işaretli (`[x]`) maddeler kod tabanında **doğrulanmış** olarak mevc
 
 ## Faz 3 — Onarım / `main` branch  (README: Gün 8-9)
 
-- [ ] **#1 Injection onarımı** — sadece Spring Data JPA / parametrize sorgu kalsın
-- [ ] **#2 Rate limiting (Bucket4j)**
-  - [ ] `pom.xml` → `com.bucket4j:bucket4j-core` bağımlılığı
-  - [ ] `security/RateLimitFilter.java` (IP bazlı, `/api/auth/login`)
-  - [ ] `SecurityConfig` filtre zincirine ekle
-- [ ] **#2b Hesap kilitleme (5 başarısız deneme)**
-  - [ ] `user/entity/User.java` → `failedAttempts`, `lockedUntil` alanları
-  - [ ] `resources/db/migration/V3__add_account_lock_columns.sql`
-  - [ ] `AuthService.login` sayaç + kilit mantığı, `CustomUserDetailsService` kilit kontrolü
-- [ ] **#3 Güçlü JWT secret** — `application.yml` env'den 64+ karakter secret, `.env.example`'a not
-- [ ] **#4 Refresh token revoke** — (KARAR bekliyor: Redis'te kal / DB'ye taşı+hash'le)
-- [ ] **#5 Güvenlik header'ları** — `SecurityConfig` → CSP, HSTS, X-Frame-Options, X-Content-Type-Options
-- [ ] **#6 Güvenli audit log** — `common/audit/SecurityEventLogger.java` (yalnızca event tipi + IP), şifre logunu kaldır
+- [x] **#1 Injection onarımı** — `main` zaten güvenli: `AuthenticationManager` + parametrize JPA `findByEmail`
+- [x] **#2 Rate limiting (Bucket4j)**
+  - [x] `pom.xml` → `com.bucket4j:bucket4j-core` bağımlılığı
+  - [x] `security/RateLimitFilter.java` (IP bazlı, 5 istek/dk, 429)
+  - [x] `SecurityConfig` filtre zincirine ekle (JWT filtresinden önce)
+- [x] **#2b Hesap kilitleme (5 başarısız deneme / 15 dk)**
+  - [x] `user/entity/User.java` → `failedAttempts`, `lockedUntil` alanları
+  - [x] `resources/db/migration/V4__add_account_lock_columns.sql` (V3 refresh_tokens tarafından alınmıştı)
+  - [x] `AuthService.login` sayac + kilit mantığı, `CustomUserDetailsService` kilit kontrolü, `GlobalExceptionHandler` 423
+- [x] **#3 Güçlü JWT secret** — `main` zaten env tabanlı `${JWT_SECRET:...}` + güçlü varsayılan
+- [x] **#4 Refresh token revoke** — KARAR: Seçenek A (Redis + rotation + `deleteRefreshToken` zaten mevcut)
+- [x] **#5 Güvenlik header'ları** — `SecurityConfig` → CSP, HSTS, X-Frame-Options, Referrer-Policy, CORP
+- [x] **#6 Güvenli audit log** — `main`'de şifre loglama yok (opsiyonel: ayrı `SecurityEventLogger` ileride)
 
 ---
 

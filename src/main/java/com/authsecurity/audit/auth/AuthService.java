@@ -16,6 +16,8 @@ import com.authsecurity.audit.user.entity.Role;
 import com.authsecurity.audit.user.entity.User;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -23,6 +25,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDateTime;
 import java.util.Set;
 
 @Slf4j // Lombok: otomatik olarak private static final Logger log = ... üretir
@@ -36,6 +39,10 @@ public class AuthService {
     private final RefreshTokenService refreshTokenService;
     private final AuthenticationManager authenticationManager;
     private final CustomUserDetailsService customUserDetailsService;
+
+    // Hesap kilitleme parametreleri (OWASP A07:2021)
+    private static final int MAX_FAILED_ATTEMPTS = 5;
+    private static final long LOCK_DURATION_MINUTES = 15;
 
     // Constructor injection: tüm bağımlılıklar Spring tarafından otomatik enjekte edilir
     public AuthService(UserRepository userRepository,
@@ -93,29 +100,85 @@ public class AuthService {
      * Kullanıcı girişi yapar, access token ve refresh token üretir.
      */
     public AuthResponse login(LoginRequest request) {
-        // AuthenticationManager ile email + şifre doğrulaması yap
-        // Başarısız olursa Spring Security otomatik olarak AuthenticationException fırlatır
-        Authentication authentication = authenticationManager.authenticate(
-                new UsernamePasswordAuthenticationToken(request.email(), request.password())
-        );
+        // Kullanıcıyı önceden çek: kilit kontrolü ve başarısız deneme sayacı için gerekli.
+        // Kullanıcı yoksa null; bu durumda enumeration'ı önlemek için aynı hatalı-kimlik akışı çalışır.
+        User user = userRepository.findByEmail(request.email()).orElse(null);
 
-        // Doğrulanmış kullanıcının detaylarını al (UserDetails nesnesi)
-        UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+        // Hesap kilitliyse girişi hemen reddet (şifre doğru olsa bile)
+        if (user != null && isAccountLocked(user)) {
+            log.warn("Giriş reddedildi — hesap kilitli: {}", request.email());
+            throw new LockedException(
+                    "Hesabınız çok fazla başarısız deneme nedeniyle geçici olarak kilitlendi. "
+                    + "Lütfen " + LOCK_DURATION_MINUTES + " dakika sonra tekrar deneyin.");
+        }
 
-        // JWT access token üret (kısa ömürlü — 15 dk)
-        String accessToken = jwtTokenProvider.generateToken(userDetails);
+        try {
+            // AuthenticationManager ile email + şifre doğrulaması yap
+            Authentication authentication = authenticationManager.authenticate(
+                    new UsernamePasswordAuthenticationToken(request.email(), request.password())
+            );
 
-        // Kullanıcıyı DB'den çek — refresh token için userId ve response için kullanıcı bilgisi lazım
-        User user = userRepository.findByEmail(request.email())
-                .orElseThrow(() -> new ResourceNotFoundException("Kullanıcı bulunamadı: " + request.email()));
+            // Başarılı giriş: varsa başarısız deneme sayacını sıfırla
+            if (user != null && user.getFailedAttempts() > 0) {
+                user.setFailedAttempts(0);
+                user.setLockedUntil(null);
+                userRepository.save(user);
+            }
 
-        // Redis'te refresh token oluştur (uzun ömürlü — 7 gün, UUID tabanlı)
-        String refreshToken = refreshTokenService.createRefreshToken(user.getId());
+            // Doğrulanmış kullanıcının detaylarını al ve JWT access token üret (kısa ömürlü — 15 dk)
+            UserDetails userDetails = (UserDetails) authentication.getPrincipal();
+            String accessToken = jwtTokenProvider.generateToken(userDetails);
 
-        log.info("Kullanıcı giriş yaptı — email: {}", request.email());
+            // response için kullanıcı bilgisi lazım (yukarıda çekildi; garanti için tekrar doğrula)
+            User loggedInUser = (user != null) ? user : userRepository.findByEmail(request.email())
+                    .orElseThrow(() -> new ResourceNotFoundException("Kullanıcı bulunamadı: " + request.email()));
 
-        // Access token, refresh token ve kullanıcı bilgisini döndür
-        return new AuthResponse(accessToken, refreshToken, UserResponse.fromEntity(user));
+            // Redis'te refresh token oluştur (uzun ömürlü — 7 gün, UUID tabanlı)
+            String refreshToken = refreshTokenService.createRefreshToken(loggedInUser.getId());
+
+            log.info("Kullanıcı giriş yaptı — email: {}", request.email());
+
+            return new AuthResponse(accessToken, refreshToken, UserResponse.fromEntity(loggedInUser));
+
+        } catch (BadCredentialsException ex) {
+            // Başarısız giriş: sayacı artır, eşik aşılırsa hesabı kilitle; sonra hatayı ilet (401)
+            if (user != null) {
+                registerFailedAttempt(user);
+            }
+            throw ex;
+        }
+    }
+
+    /**
+     * Hesabın şu an kilitli olup olmadığını kontrol eder.
+     * Kilit süresi geçmişse sayaçları temizler ve false döner.
+     */
+    private boolean isAccountLocked(User user) {
+        LocalDateTime lockedUntil = user.getLockedUntil();
+        if (lockedUntil == null) {
+            return false;
+        }
+        if (lockedUntil.isAfter(LocalDateTime.now())) {
+            return true; // henüz kilitli
+        }
+        // Kilit süresi dolmuş: sayaçları sıfırla
+        user.setLockedUntil(null);
+        user.setFailedAttempts(0);
+        userRepository.save(user);
+        return false;
+    }
+
+    /**
+     * Başarısız giriş sayacını artırır; eşiğe ulaşılınca hesabı belirli süre kilitler.
+     */
+    private void registerFailedAttempt(User user) {
+        int attempts = user.getFailedAttempts() + 1;
+        user.setFailedAttempts(attempts);
+        if (attempts >= MAX_FAILED_ATTEMPTS) {
+            user.setLockedUntil(LocalDateTime.now().plusMinutes(LOCK_DURATION_MINUTES));
+            log.warn("Hesap kilitlendi — email: {}, süre: {} dakika", user.getEmail(), LOCK_DURATION_MINUTES);
+        }
+        userRepository.save(user);
     }
 
     /**

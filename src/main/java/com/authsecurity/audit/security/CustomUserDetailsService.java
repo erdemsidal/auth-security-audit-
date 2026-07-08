@@ -1,5 +1,6 @@
 package com.authsecurity.audit.security;
 
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -32,11 +33,17 @@ public class CustomUserDetailsService implements UserDetailsService {
             role -> new SimpleGrantedAuthority("ROLE_" + role.getName())
         ).collect(Collectors.toList());
 
+        // Hesap kilit kontrolü (OWASP A07:2021): lockedUntil gelecekteyse hesap kilitlidir.
+        // Bu, JWT ile gelen isteklerde de kilidin uygulanmasını sağlar (savunma derinliği).
+        boolean accountLocked = user.getLockedUntil() != null
+                && user.getLockedUntil().isAfter(LocalDateTime.now());
+
         return org.springframework.security.core.userdetails.User.builder()
                 .username(user.getEmail())
                 .password(user.getPassword())
                 .authorities(authorities)
                 .disabled(!user.isEnabled())
+                .accountLocked(accountLocked)
                 .build();
     }
 

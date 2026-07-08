@@ -4,6 +4,7 @@ import com.authsecurity.audit.common.audit.Auditable;
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -35,6 +36,15 @@ public class User extends Auditable {
     @Column(nullable = false)
     @Builder.Default
     private boolean enabled = true;
+
+    // Hesap kilitleme (OWASP A07:2021): ardışık başarısız giriş sayısı
+    @Column(name = "failed_attempts", nullable = false)
+    @Builder.Default
+    private int failedAttempts = 0;
+
+    // Hesap bu tarihe kadar kilitli; null ise kilit yok
+    @Column(name = "locked_until")
+    private LocalDateTime lockedUntil;
 
     @ManyToMany(fetch = FetchType.EAGER)
     @JoinTable(

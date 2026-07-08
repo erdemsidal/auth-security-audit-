@@ -9,6 +9,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.LockedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -94,6 +95,15 @@ public class GlobalExceptionHandler {
                                                                 HttpServletRequest request) {
         log.warn("Token refresh hatası: {}", ex.getMessage());
         return buildResponse(HttpStatus.FORBIDDEN, ex.getMessage(), request);
+    }
+
+    // ── 423 — Hesap kilitli (çok fazla başarısız deneme) ────
+
+    @ExceptionHandler(LockedException.class)
+    public ResponseEntity<ApiErrorResponse> handleLocked(LockedException ex,
+                                                          HttpServletRequest request) {
+        log.warn("Hesap kilitli: {}", ex.getMessage());
+        return buildResponse(HttpStatus.LOCKED, ex.getMessage(), request);
     }
 
     // ── 401 — Authentication hatası ──────────────────────
