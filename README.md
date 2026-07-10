@@ -1,41 +1,65 @@
 # Auth Security API
 
-JWT tabanlı bir kimlik doğrulama servisi — **ve** kendi kendine yapılmış bir güvenlik denetimi.
-Amaç sadece çalışan bir auth API kurmak değil, onu bilerek zafiyetli bırakıp
-OWASP ZAP ve gerçek saldırı araçlarıyla taramak, bulunan açıkları OWASP Top 10
-prensipleriyle kapatmak ve tüm süreci burada belgelemek.
+JWT tabanlı bir kimlik doğrulama servisi — **ve** aynı zamanda kendi kendine
+yürütülmüş bir güvenlik denetimi. Bu depo iki şeyi birden gösterir: (1) üretim
+kalitesinde çalışan bir authentication API'si, ve (2) o API'nin nasıl
+saldırıya uğratılıp nasıl sağlamlaştırıldığının adım adım kaydı.
 
-## Neden bu proje
+## Fikir: "çalışıyor" yetmez, "neden güvenli" de bilinmeli
 
-Çoğu portföy projesi "çalışıyor" der. Bu proje "çalışıyor **ve** neden güvenli
-olduğunu biliyorum" diyor — junior seviyede nadir görülen bir fark.
+Çoğu portföy projesi çalıştığını gösterir ama güvenli olup olmadığını
+sorgulamaz. Bu proje tersini yapar: önce bilerek zafiyetli bir sürüm üretilir
+(`vulnerable` branch), gerçek saldırı araçlarıyla (OWASP ZAP, sqlmap, hydra,
+hashcat) taranır, bulunan her açık OWASP Top 10 prensiplerine göre kapatılır
+(`main` branch) ve tüm süreç burada belgelenir.
 
-## Endpoint'ler
+Bu yüzden depoda **iki branch** vardır:
+
+- **`vulnerable`** — eğitim amaçlı, bilinçli zafiyetler içerir (zayıf secret,
+  ham SQL, şifre loglama). Gerçek kullanım için değildir.
+- **`main`** — sağlamlaştırılmış, üretime yakın sürüm. Denetimin "after" hâli.
+
+Bir bulgunun gerçekten kapatıldığının kanıtı, iki branch arasındaki **diff**'tir.
+
+## Nasıl çalışır
+
+Servis klasik bir access + refresh token akışı kurar:
+
+1. **Kayıt** (`POST /api/auth/register`) — şifre BCrypt ile hash'lenip saklanır,
+   düz metin asla veritabanına yazılmaz.
+2. **Giriş** (`POST /api/auth/login`) — kimlik doğrulanır; kısa ömürlü bir
+   **access token** (JWT, ~15 dk) ve uzun ömürlü bir **refresh token** döner.
+3. **Yenileme** (`POST /api/auth/refresh`) — refresh token Redis'te tutulur;
+   her yenilemede *rotation* yapılır (eski token geçersizleşir, yenisi verilir).
+4. **Çıkış** (`POST /api/auth/logout`) — refresh token Redis'ten silinir,
+   böylece sunucu tarafında iptal edilebilir.
+5. **Korumalı erişim** (`GET /api/users/me`) — geçerli JWT olmadan erişilemez.
 
 | Method | Yol | Açıklama |
 |--------|-----|----------|
-| `POST` | `/api/auth/register` | Kullanıcı kaydı |
-| `POST` | `/api/auth/login` | Giriş — access + refresh token döner |
-| `POST` | `/api/auth/refresh` | Refresh token ile token yenileme (rotation) |
+| `POST` | `/api/auth/register` | Kullanıcı kaydı (BCrypt) |
+| `POST` | `/api/auth/login` | Giriş — access + refresh token |
+| `POST` | `/api/auth/refresh` | Token yenileme (rotation) |
 | `POST` | `/api/auth/logout` | Refresh token'ı sunucudan siler |
-| `GET`  | `/api/users/me` | Oturum sahibinin bilgisi (JWT korumalı) |
+| `GET`  | `/api/users/me` | Oturum sahibi bilgisi (JWT korumalı) |
 
 ## Teknoloji
 
-- Spring Boot 3 (Java 21, virtual threads), Spring Security, Spring Data JPA
-- PostgreSQL + Flyway, Redis (refresh token), Docker / Docker Compose
-- JWT (jjwt, HS512 — imza anahtarı uzunluğa göre otomatik seçilir)
-- Bucket4j (rate limiting), OWASP ZAP + sqlmap + hydra + hashcat (denetim araçları)
+- **Spring Boot 3** (Java 21, virtual threads), Spring Security, Spring Data JPA
+- **PostgreSQL + Flyway** (şema migration), **Redis** (refresh token deposu)
+- **JWT** (jjwt, HS512 — imza anahtarı uzunluğa göre otomatik seçilir)
+- **Bucket4j** (rate limiting)
+- **Docker / Docker Compose** (lokal Postgres + Redis)
+- Denetim araçları: **OWASP ZAP, sqlmap, hydra, jwt_tool, hashcat, curl**
 
 ---
 
 ## Güvenlik Denetimi
 
-Proje iki branch üzerinden yürütülen bir before/after denetimi içerir:
-`vulnerable` branch'ine bilinçli zafiyetler eklendi, tarandı ve `main`
-branch'inde OWASP Top 10 prensipleriyle kapatıldı.
+### Before / After — ele alınan zafiyetler
 
-### Before / After — Ele Alınan Zafiyetler
+Aşağıdaki altı zafiyet `vulnerable` branch'inde gerçek dünyada sık görülen
+hatalar olarak bırakıldı; her biri `main`'de OWASP prensipleriyle kapatıldı.
 
 | # | Zafiyet (`vulnerable`) | OWASP | Onarım (`main`) |
 |---|---|---|---|
@@ -47,12 +71,15 @@ branch'inde OWASP Top 10 prensipleriyle kapatıldı.
 | 6 | Şifreler düz metin loglanıyor | A09 – Logging Failures | Audit log yalnız event tipi tutar, hassas veri yok |
 
 > `main` bazı zafiyetleri (#1, #3, #6) hiç almadı — bunlar yalnızca `vulnerable`
-> branch'e enjekte edildi. Kanıt iki branch arasındaki diff'tir.
+> branch'e enjekte edildi. O yüzden `main` için "before" bir kod değil, kasıtlı
+> olarak bozulmuş kardeş branch'tir.
 
-### OWASP ZAP — Before / After
+### OWASP ZAP taraması — before / after
 
-Aynı ZAP API (OpenAPI) aktif taraması iki branch'e de çalıştırıldı.
-Raporlar `docs/zap-reports/` altında (before → `vulnerable`, after → `main`).
+Aynı ZAP API (OpenAPI) aktif taraması iki branch'e de çalıştırıldı. Ham
+raporlar `docs/zap-reports/` altında (before → `vulnerable`, after → `main`).
+En çarpıcı sonuç: `vulnerable`'da otomatik olarak doğrulanan SQL Injection,
+`main`'de tamamen kayboldu.
 
 | Bulgu | Before (`vulnerable`) | After (`main`) |
 |---|---|---|
@@ -62,15 +89,19 @@ Raporlar `docs/zap-reports/` altında (before → `vulnerable`, after → `main`
 | Server Error (500) | 2× (biri SQLi) | 1× (yalnız `/v3/api-docs/` — springdoc tuhaflığı, güvenlik dışı) |
 | 4xx yanıtlar | — | 401 / 429 / 423 = savunma katmanları çalışıyor |
 
-### Bağımsız Penetrasyon Testleri (`main`)
+Taramadaki 429/423 gibi 4xx yanıtları bir hata değil; eklenen rate limiting ve
+hesap kilitleme katmanlarının **çalıştığının** kanıtıdır.
 
-Otomatik ZAP taramasına ek olarak, `main` branch'i gerçek saldırı araçlarıyla
-elle test edildi. Hiçbir saldırı sistemi kıramadı.
+### Bağımsız penetrasyon testleri (`main`)
+
+Otomatik taramanın ötesinde, `main` branch'i gerçek saldırı araçlarıyla elle
+test edildi. Amaç "acaba gerçekten kırılıyor mu?" sorusunu yanıtlamaktı —
+hiçbir saldırı sistemi kıramadı.
 
 | Test | Araç | Sonuç |
 |------|------|-------|
 | SQL Injection | sqlmap (JSON body, tüm parametreler) | ✅ `not injectable` |
-| Brute-force / rate limiting | hydra, sqlmap | ✅ Yoğun `429` yanıtı — limit aktif |
+| Brute-force / rate limiting | hydra, sqlmap | ✅ Yoğun `429` — limit aktif |
 | Otomatik zafiyet taraması | OWASP ZAP (119 kural) | ✅ **FAIL: 0, PASS: 119** |
 | JWT — geçersiz/sahte token | curl | ✅ `403` reddedildi |
 | JWT — `alg:none` saldırısı | curl (imzasız ROLE_ADMIN token) | ✅ `403` reddedildi |
@@ -78,25 +109,30 @@ elle test edildi. Hiçbir saldırı sistemi kıramadı.
 | Privilege escalation | register'a `"roles":["ROLE_ADMIN"]` | ✅ Bilinmeyen alan reddedildi |
 | Bilgi sızıntısı | Hatalı istek yanıtları | ✅ Stack trace istemciye sızmıyor |
 
-### Denetimde Bulunan & Düzeltilen Config Açığı
+### Denetimde bulunan & düzeltilen config açığı
 
-**JWT secret fallback'i (KRİTİK — düzeltildi, commit `f1fa639`).**
+Testler kodun sağlam olduğunu gösterdi; tek gerçek zayıflık bir **yapılandırma**
+meselesiydi.
+
 `application.yml` içindeki `secret: ${JWT_SECRET:<base64-default>}` yapısı,
-`JWT_SECRET` set edilmezse uygulamayı sessizce bilinen bir zayıf default'a
-düşürüyordu (base64 çözümü: `default-dev-secret-do-not-use-in-production-…`).
+`JWT_SECRET` ortam değişkeni set edilmezse uygulamayı sessizce bilinen bir zayıf
+default'a düşürüyordu (base64 çözümü: `default-dev-secret-do-not-use-in-production-…`).
+Bu default herkesçe bilinebilir olduğundan, onu bilen biri geçerli token
+üretebilirdi.
 
-Düzeltme:
-- `application.yml` → `secret: ${JWT_SECRET}` (fallback kaldırıldı). Secret
-  yoksa uygulama başlamayı reddeder (`WeakKeyException → APPLICATION FAILED
-  TO START`) — sessiz başarısızlık yerine gürültülü başarısızlık.
-- Gerçek secret git-ignored `.env` dosyasında; `openssl rand -base64 64` ile üretilir.
-- `dev` profili zararsız bir default ile lokal geliştirmeye devam eder;
-  `prod` profili secret'ı zorunlu env değişkeninden alır.
+**Düzeltme (commit `f1fa639`):**
+- `application.yml` → `secret: ${JWT_SECRET}` (fallback kaldırıldı). Artık secret
+  yoksa uygulama başlamayı reddeder (`WeakKeyException → APPLICATION FAILED TO
+  START`) — sessiz başarısızlık yerine gürültülü başarısızlık.
+- Gerçek secret git-ignored `.env` dosyasında tutulur; `openssl rand -base64 64`
+  ile üretilir.
+- `dev` profili zararsız bir default'la lokal geliştirmeye devam eder; `prod`
+  profili secret'ı zorunlu env değişkeninden alır.
 
-> **Not — git geçmişindeki `secret123…`:** Bu değer yalnızca `vulnerable`
-> branch'inde, bilinçli zafiyet #3 olarak bulunur (bkz. commit `b15968f`).
-> `main`'e hiç girmedi ve hiçbir zaman gerçek bir secret'ı korumadı — bir
-> demonstrasyon artefaktıdır, kaza eseri sızıntı değildir.
+> **git geçmişindeki `secret123…` hakkında:** Bu değer yalnızca `vulnerable`
+> branch'inde, bilinçli zafiyet #3 olarak bulunur (commit `b15968f`). `main`'e
+> hiç girmedi ve hiçbir zaman gerçek bir secret'ı korumadı — bir demonstrasyon
+> artefaktıdır, kaza eseri sızıntı değildir.
 
 ---
 
@@ -106,6 +142,8 @@ Düzeltme:
 
 `main` branch'inde JWT imza anahtarının **fallback'i yoktur** — production'da
 `JWT_SECRET` ortam değişkeni set edilmek zorundadır, yoksa uygulama başlamaz.
+Bu bilinçli bir tasarım kararıdır: zayıf bir anahtarla sessizce çalışmaktansa,
+hiç çalışmamak daha güvenlidir.
 
 Güçlü bir secret üret (64 byte → HS512):
 
@@ -123,17 +161,17 @@ export JWT_SECRET="<üretilen-değer>"
 echo "JWT_SECRET=<üretilen-değer>" >> .env
 ```
 
-Şablon için `.env.example` dosyasını kopyalayabilirsin:
+Başlangıç için `.env.example` şablonunu kopyalayabilirsin:
 
 ```bash
 cp .env.example .env   # sonra JWT_SECRET'ı doldur
 ```
 
-### Lokal Geliştirme
+### Lokal geliştirme
 
 - Varsayılan profil `dev`'dir; `JWT_SECRET` set edilmezse `application-dev.yml`
-  içindeki **bilinçli zayıf** dev default'u kullanılır — lokal geliştirme
-  için kolaylık sağlar, üretimde asla kullanılmaz.
+  içindeki **bilinçli zayıf** dev default'u kullanılır — lokal geliştirme için
+  kolaylık sağlar, üretimde asla kullanılmaz.
 - `prod` profili (`SPRING_PROFILES_ACTIVE=prod`) default içermez; secret env'den
   gelmek zorundadır.
 
@@ -144,16 +182,18 @@ docker compose up -d          # PostgreSQL + Redis
 ./mvnw spring-boot:run        # API → localhost:8080 (dev profili)
 ```
 
+İlk açılışta Flyway migration'ları otomatik uygulanır. `Started
+AuthSecurityAuditApplication` satırını görünce servis hazırdır.
+
 ## Güvenlik Notu
 
 - Secret'lar **asla** koda veya git'e yazılmaz. `.env` git-ignored'dır ve öyle kalmalı.
 - Bir secret bir kez git'e girdiyse "yanmış" sayılır — silmeye çalışmak yerine
-  **rotate** edilmelidir.
-- Repo public'tir; `vulnerable` branch'indeki zayıf secret'lar bilinçli demo
+  **rotate** edilmelidir (yeni secret'a geçince eski token'lar zaten geçersizleşir).
+- Depo public'tir; `vulnerable` branch'indeki zayıf secret'lar bilinçli demo
   içeriğidir, gerçek anahtar değildir.
 
 ## Sonraki Adımlar (bu depoya dahil değil)
 
-- Hata yönetimi iyileştirmesi: bilinmeyen JSON alanı → `400` (şu an `500`),
-  prod'da `server.error.include-stacktrace=never`
-- AWS'e deploy (EC2/ECS + RDS), GitHub Actions ile CI/CD
+- AWS'e deploy (EC2/ECS + RDS)
+- GitHub Actions ile CI/CD pipeline
