@@ -193,7 +193,3 @@ AuthSecurityAuditApplication` satırını görünce servis hazırdır.
 - Depo public'tir; `vulnerable` branch'indeki zayıf secret'lar bilinçli demo
   içeriğidir, gerçek anahtar değildir.
 
-## Sonraki Adımlar (bu depoya dahil değil)
-
-- AWS'e deploy (EC2/ECS + RDS)
-- GitHub Actions ile CI/CD pipeline
